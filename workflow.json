@@ -1,0 +1,72 @@
+{
+  "name": "Daily Morning Brief Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 8 * * *" }]
+        }
+      },
+      "name": "Every Morning 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.openweathermap.org/data/2.5/weather",
+        "qs": {
+          "q": "Schweinfurt,DE",
+          "appid": "={{ $env.OPENWEATHERMAP_API_KEY }}",
+          "units": "metric"
+        }
+      },
+      "name": "Get Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/top-headlines",
+        "qs": {
+          "country": "de",
+          "pageSize": 3,
+          "apiKey": "={{ $env.NEWSAPI_KEY }}"
+        }
+      },
+      "name": "Get Top News",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 340]
+    },
+    {
+      "parameters": {
+        "model": "llama3-8b-8192",
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=Create a friendly morning brief message for Rishabh. Weather: {{ $node['Get Weather'].json.main.temp }}°C, {{ $node['Get Weather'].json.weather[0].description }}. Top news: {{ $node['Get Top News'].json.articles.map(a => a.title).join(', ') }}. Keep it warm, concise, and end with a practical focus tip for the day. Use emojis."
+            }
+          ]
+        }
+      },
+      "name": "Generate Brief with Groq",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message.content }}"
+      },
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Every Morning 8am": { "main": [[{ "node": "Get Weather" }, { "node": "Get Top News" }]] },
+    "Get Weather": { "main": [[{ "node": "Generate Brief with Groq" }]] },
+    "Get Top News": { "main": [[{ "node": "Generate Brief with Groq" }]] },
+    "Generate Brief with Groq": { "main": [[{ "node": "Send to Telegram" }]] }
+  }
+}
